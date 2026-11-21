@@ -1,4 +1,11 @@
-# Roshambo demo web app
+# Roshambo demo web app (archived static dummy)
+
+> **Archived (post-hackathon):** `demo/app.py`, `demo/static/index.html`, and
+> `demo/static/live.html` are retired to a static archive (`"mode": "archived-static-demo"`,
+> `"agent_execution": false`). The web UI renders fixed local example data in the browser
+> with strict CSP (`connect-src 'none'`, `form-action 'none'`), and retired live API
+> routes return HTTP `410`. The sections below document the historical hackathon setup
+> and the standalone CLI scripts (`run_story.py`, `run_collision_demo.py`).
 
 Branded "Roshambo" as of 2026-07-25 (the Python package/import path is unchanged --
 still `roshambo`, see `docs/HANDOFF.md`). The frontend pulls its logo/favicon from

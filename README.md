@@ -24,20 +24,16 @@ the same time, and exactly one throw wins. That is the shape of the problem this
 project solves for agent swarms — except here, the winner is not decided by chance, it
 is decided by a serializable transaction in CockroachDB.
 
-> **[Live demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
-> A public AWS Lambda Function URL running the real app against the live CockroachDB
-> Cloud cluster — check `/api/health` for `{"mode":"live"}` before trusting anything
-> else it shows. No authentication on this endpoint by design (see
-> [demo/README.md's "Not built here"](demo/README.md#not-built-here)); it does not
-> expose credentials, only Roshambo's own coordination data. Deploy details:
-> `infra/deploy_demo_lambda.py`,
-> [`demo/README.md`](demo/README.md#deployed).
+> **[Archived demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
+> The CockroachDB × AWS Hackathon has ended; the demo web application in `demo/` is
+> retired to a static archive (`archived-static-demo` in `/api/health`, local example
+> data only, no CockroachDB cluster or AWS backend connections, retired API routes return
+> HTTP `410`). Historical live deployment details remain in
+> [`demo/README.md`](demo/README.md#deployed) and `docs/EVIDENCE-*.md`.
 >
-> **[The live map →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
-> the replay viewer's projection pointed at the present: agents grouped by host,
-> active leases as chips on their holders, the `audit_log` as a live feed. One
-> read-only snapshot endpoint (`/api/live`), polled — the "satellite GPS for agents"
-> from [What's next](#whats-next), built.
+> **[The live map (archived) →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
+> static archive snapshot of the machine-panel view, sibling to the permanent replay
+> viewer below.
 >
 > **[Watch the field run →](https://github.com/ellmos-ai/roshambo-starmap)** 27 agents
 > from five vendors on two machines built an invented star chart under lease
@@ -327,12 +323,11 @@ as believable, not yet as independently documented:
 
 Deployed and reachable, not just packaged:
 
-- The demo web application (`demo/`) — a FastAPI service with a static frontend and a
-  `mock`-mode fallback when no CockroachDB cluster is configured — is live behind a
-  public AWS Lambda Function URL (see the link near the top of this README) and answers
-  `/api/health` with `{"mode":"live"}` against the real cluster. Deploy tooling:
-  `infra/deploy_demo_lambda.py`; what is and isn't verified about the deployment itself:
-  [`demo/README.md`](demo/README.md#deployed).
+- The demo web application (`demo/`) — retired to a static archive after the hackathon
+  (`archived-static-demo` in `/api/health`, local example data only, retired API routes
+  return HTTP `410`, no CockroachDB/AWS connection) — is configured for deployment behind
+  the public AWS Lambda Function URL via `infra/deploy_demo_lambda.py`; historical live
+  deployment notes are in [`demo/README.md`](demo/README.md#deployed).
 
 ## Quickstart
 

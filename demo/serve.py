@@ -68,10 +68,10 @@ def main(argv: list[str] | None = None) -> int:
     import uvicorn
 
     # Import the app through its module path (not the object) so --reload works.
-    print(f"Roshambo demo on http://{host}:{port}/  (dev={args.dev})", file=sys.stderr)
+    print(f"Roshambo archived demo on http://{host}:{port}/  (dev={args.dev})", file=sys.stderr)
     print(
-        "check the mode before recording anything: "
-        f"curl http://{host}:{port}/api/health  -> expect \"mode\":\"live\"",
+        "health check: "
+        f'curl http://{host}:{port}/api/health  -> expect "mode":"archived-static-demo"',
         file=sys.stderr,
     )
     uvicorn.run("demo.app:app", host=host, port=port, reload=args.dev)

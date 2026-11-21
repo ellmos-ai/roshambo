@@ -4,7 +4,7 @@
 
 Last-checked: 2026-08-02
 Verification: 176 passed, 51 skipped (227 total pytest tests verified)
-Live demo: https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/ (AWS Lambda Function URL, eu-central-1, check /api/health for "mode":"live")
+Live demo URL (retired to static archive after hackathon): https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/ (check /api/health for "mode":"archived-static-demo" after deployment)
 
 ## Overview
 
