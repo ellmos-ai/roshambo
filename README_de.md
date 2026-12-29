@@ -1,5 +1,9 @@
 # Roshambo
 
+> [!IMPORTANT]
+> **Archiviert.** Dieses Repository enthält den abgeschlossenen Beitrag zum CockroachDB × AWS Hackathon 2026 und wird nicht mehr gepflegt.
+> Die Entwicklung geht weiter in [open201miles/201miles-roshambo](https://github.com/open201miles/201miles-roshambo).
+
 [![Tests](https://img.shields.io/badge/Tests-189%20passed%20%7C%2050%20skipped-success.svg)](https://github.com/ellmos-ai/roshambo)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![Ecosystem](https://img.shields.io/badge/ellmos--ai-framework-blue.svg)](https://github.com/ellmos-ai)
@@ -24,19 +28,15 @@ und genau ein Wurf gewinnt. Das ist die Form des Problems, das dieses Projekt f�
 Agentenschwärme löst — nur entscheidet hier nicht der Zufall, sondern eine
 serialisierbare Transaktion in CockroachDB.
 
-> **[Live-Demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
-> Eine öffentliche AWS-Lambda-Function-URL, die die echte App gegen den echten
-> CockroachDB-Cloud-Cluster laufen lässt — vor dem Vertrauen in irgendetwas anderes
-> `/api/health` auf `{"mode":"live"}` prüfen. Dieser Endpunkt hat bewusst keine
-> Authentifizierung (siehe [„Not built here" in demo/README.md](demo/README.md#not-built-here));
-> er gibt keine Zugangsdaten preis, nur Roshambos eigene Koordinationsdaten.
-> Deploy-Details: `infra/deploy_demo_lambda.py`, [`demo/README.md`](demo/README.md#deployed).
+> **[Archiv-Demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
+> Der CockroachDB × AWS Hackathon ist beendet; die Demo-Webanwendung unter `demo/` ist
+> auf ein statisches Archiv umgestellt (`archived-static-demo` unter `/api/health`,
+> ausschließlich lokale Beispieldaten, keine CockroachDB- oder AWS-Verbindung,
+> ehemalige Live-API-Endpunkte antworten mit HTTP `410`). Historische Deploy-Belege
+> bleiben in [`demo/README.md`](demo/README.md#deployed) dokumentiert.
 >
-> **[Die Live-Karte →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
-> Die Projektion des Replay-Viewers auf die Gegenwart gerichtet: Agenten nach Host
-> gruppiert, aktive Leases als Chips bei ihren Haltern, das `audit_log` als Live-Feed —
-> ein read-only Snapshot-Endpunkt (`/api/live`), per Polling gelesen. Das
-> „Satelliten-GPS für Agenten" aus dem Ausblick des englischen README, gebaut.
+> **[Die Live-Karte (Archiv) →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
+> statische Archivansicht der Host-Panels mit Beispieldaten (ohne Live-Polling).
 
 ![Roshambo-Demo-Webanwendung: ein dunkel gestaltetes Dashboard mit Swarm-ID, Zählern für Agenten/Claims/Trails, einer Active-Claims-Tabelle mit einem von mcp-agent gehaltenen Lease, einer Turned-Away-Tabelle mit zwei weiteren Agenten, denen mitgeteilt wurde, wer die Ressource hält und woran gearbeitet wird, sowie einem Recall-Suchfeld](docs/screenshots/01-collision.png)
 
@@ -307,12 +307,11 @@ nicht unabhängig dokumentiert zu behandeln:
 
 Deployed und erreichbar, nicht nur paketiert:
 
-- Die Demo-Webanwendung (`demo/`) — ein FastAPI-Dienst mit statischem Frontend und
-  einem `mock`-Modus-Fallback, wenn kein CockroachDB-Cluster konfiguriert ist — läuft
-  live hinter einer öffentlichen AWS-Lambda-Function-URL (siehe Link nahe dem Anfang
-  dieser README) und beantwortet `/api/health` mit `{"mode":"live"}` gegen den echten
-  Cluster. Deploy-Werkzeug: `infra/deploy_demo_lambda.py`; was am Deployment selbst
-  verifiziert ist und was nicht: [`demo/README.md`](demo/README.md#deployed).
+- Die Demo-Webanwendung (`demo/`) — nach Abschluss des Hackathons auf ein statisches
+  Archiv umgestellt (`archived-static-demo` unter `/api/health`, ausschließlich lokale
+  Beispieldaten, ehemalige Live-APIs liefern HTTP `410`, keine CockroachDB-/AWS-Verbindung)
+  — wird über `infra/deploy_demo_lambda.py` für die öffentliche AWS-Lambda-Function-URL
+  paketiert; historische Deploy-Belege stehen in [`demo/README.md`](demo/README.md#deployed).
 
 ## Schnellstart
 

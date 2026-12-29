@@ -117,19 +117,14 @@ CERT_ARCNAME = "certs/root.crt"
 # `demo.lambda_entry`/`demo.app` import keeps the zip small and avoids shipping a
 # script that itself has an unused top-level `import boto3` into an environment that
 # does not carry boto3.
-DEMO_FILES = ["__init__.py", "app.py", "lambda_entry.py", "queries.py"]
+DEMO_FILES = ["__init__.py", "app.py", "lambda_entry.py"]
 DEMO_DIRS = ["static"]
 
-# mangum has no third-party dependencies of its own; fastapi pulls in starlette,
-# pydantic, pydantic-core, anyio, sniffio, idna, typing-extensions and annotated-types
-# transitively. Listed explicitly anyway (task requirement, and it documents intent
-# even though pip would resolve them regardless).
 PACKAGE_DEPENDENCIES = [
     "mangum>=0.19",
     "fastapi>=0.110",
     "starlette",
     "pydantic",
-    "psycopg[binary]>=3.2",
 ]
 
 # Same limits as deploy_lambda.py -- see that file's module docstring for the source.
@@ -152,17 +147,6 @@ class DeployError(RuntimeError):
 def cmd_package(args: argparse.Namespace) -> None:
     if args.arch not in PLATFORM_TAGS:
         raise DeployError(f"--arch must be one of {sorted(PLATFORM_TAGS)}, got {args.arch!r}")
-
-    cert_source = args.cert_source or os.environ.get("ROSHAMBO_DEMO_TLS_ROOT_CERT")
-    if not cert_source:
-        raise DeployError(
-            "no TLS root certificate given. Pass --cert-source <path to root.crt> or set "
-            "ROSHAMBO_DEMO_TLS_ROOT_CERT -- see this file's module docstring, "
-            "'TLS certificate decision', for why the demo needs it bundled."
-        )
-    cert_path = Path(cert_source)
-    if not cert_path.is_file():
-        raise DeployError(f"--cert-source {cert_path} does not exist or is not a file")
 
     output_path = Path(args.output) if args.output else DEFAULT_ZIP_PATH
     build_dir = BUILD_DIR / "demo_package"
@@ -204,16 +188,8 @@ def cmd_package(args: argparse.Namespace) -> None:
     print(f"Copying {DEMO_DIR} -> {build_dir / 'demo'}")
     _copy_demo_tree(DEMO_DIR, build_dir / "demo")
 
-    print(f"Copying {SRC_DIR} -> {build_dir / 'src' / 'roshambo'}")
-    _copy_source_tree(SRC_DIR, build_dir / "src" / "roshambo")
-
     print(f"Copying {ASSETS_DIR} -> {build_dir / 'assets'}")
     _copy_source_tree(ASSETS_DIR, build_dir / "assets")
-
-    dest_cert = build_dir / "certs" / "root.crt"
-    dest_cert.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(cert_path, dest_cert)
-    print(f"Copied TLS root certificate {cert_path} -> {dest_cert}")
 
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if output_path.exists():
@@ -419,42 +395,14 @@ def _wait_for_update_settled(lam: Any, function_name: str, *, attempts: int = 10
         time.sleep(2)
 
 
-def _demo_environment(*, cert_runtime_path: str) -> dict[str, str]:
-    """Lambda environment variables for the demo function.
+def _demo_environment(*, cert_runtime_path: str = "") -> dict[str, str]:
+    """Lambda environment variables for the archived demo function.
 
-    Reads ``ROSHAMBO_DSN`` from the deploying shell's own environment (never embedded in
-    this file) and rewrites its ``sslrootcert`` to point at the certificate bundled into
-    the deployment package at ``cert_runtime_path`` -- see the module docstring, "TLS
-    certificate decision".
+    The archived static demo never connects to CockroachDB or AWS Bedrock, so no
+    ``ROSHAMBO_DSN`` or Bedrock configuration is passed into the Lambda runtime.
     """
-    dsn = os.environ.get("ROSHAMBO_DSN")
-    if not dsn:
-        raise DeployError(
-            "ROSHAMBO_DSN is not set in this shell's environment -- export it before "
-            "running `deploy` (see demo/README.md's 'Run it' section for the shape). "
-            "It is never read from a file by this script."
-        )
-    dsn = _ensure_sslrootcert(dsn, cert_runtime_path)
-
-    env_vars = {
-        "ROSHAMBO_DSN": dsn,
-        "ROSHAMBO_SWARM_ID": os.environ.get("ROSHAMBO_SWARM_ID") or "demo",
-        "ROSHAMBO_EMBEDDING_PROVIDER": os.environ.get("ROSHAMBO_EMBEDDING_PROVIDER")
-        or "placeholder",
-        # Set even while EMBEDDING_PROVIDER stays "placeholder" (which never reads it --
-        # see roshambo.memory._resolve_embedder) so the function is ready the moment
-        # someone switches the provider to "bedrock", without a separate deploy. See
-        # roshambo.config.DEFAULT_BEDROCK_REGION's docstring for why this differs from
-        # the function's own eu-central-1 region.
-        "ROSHAMBO_BEDROCK_REGION": os.environ.get("ROSHAMBO_BEDROCK_REGION") or "us-east-2",
-    }
-    # Optional passthrough, only set if the deploying shell has them -- same pattern as
-    # deploy_lambda.py's _worker_environment.
-    for name in ("ROSHAMBO_LEASE_TTL_SECONDS", "ROSHAMBO_EMBEDDING_DIM", "ROSHAMBO_LOG_LEVEL"):
-        value = os.environ.get(name)
-        if value:
-            env_vars[name] = value
-    return env_vars
+    del cert_runtime_path
+    return {"ROSHAMBO_ARCHIVE_MODE": "1"}
 
 
 def _ensure_sslrootcert(dsn: str, cert_runtime_path: str) -> str:

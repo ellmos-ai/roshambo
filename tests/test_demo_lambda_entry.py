@@ -1,24 +1,15 @@
-"""The demo app answering AWS Lambda Function URL events (demo/lambda_entry.py).
+"""The archived demo app answering AWS Lambda Function URL events (demo/lambda_entry.py).
 
-The demo's target host is a Lambda Function URL, and no AWS account exists yet, so the
-adapter cannot be proven by deploying it. What *can* be proven from here is that the
-handler turns a Function-URL-shaped event into the same response uvicorn would produce --
-and the places where an adapter goes wrong are not the obvious ones:
+Verifies that the archived static demo handles Function-URL-shaped requests through
+Mangum without touching CockroachDB or AWS:
 
-* **Binary responses.** The logo is a PNG. Mangum has to base64-encode it and say so in
-  `isBase64Encoded`; a text-mode round trip would corrupt it silently and the page would
-  simply lose its logo in production.
-* **Query strings.** Payload format 2.0 carries them in a separate `rawQueryString`
-  field, not inside `rawPath`. An adapter wired to the path alone passes a plain
-  `/api/status` test and then drops every parameter `recall()` needs.
-* **File responses.** `/` returns a `FileResponse`, not a JSON return value, so it goes
-  through a different Starlette path than the API routes.
-
-Events are written out by hand rather than pulled from a fixture library: the point is to
-assert against the documented payload shape, not against another package's idea of it.
-
-No cluster is needed. The app reports `"mode": "mock"` here, which is fine -- these tests
-are about the adapter, not the data.
+* `/api/health` explicitly reports ``mode="archived-static-demo"`` and
+  ``agent_execution=False``.
+* All retired API/WebSocket routes and all mutating HTTP methods return HTTP 410 Gone
+  with ``agent_execution=False``.
+* `/` and `/live` serve static HTML with strict CSP headers (``connect-src 'none'``,
+  ``form-action 'none'``), binary assets survive base64 round-trips, and unknown assets
+  return 404.
 """
 
 from __future__ import annotations
@@ -40,12 +31,8 @@ if str(REPO_ROOT) not in sys.path:
 from demo.lambda_entry import handler  # noqa: E402
 
 
-def function_url_event(path: str, query: str = "") -> dict:
-    """A GET as AWS delivers it to a Function URL (payload format 2.0).
-
-    Shape per the AWS Lambda developer guide's "Payload format version 2.0": `rawPath`
-    and `rawQueryString` are separate, and `requestContext.http` carries the method.
-    """
+def function_url_event(path: str, query: str = "", method: str = "GET") -> dict:
+    """An HTTP request as AWS delivers it to a Lambda Function URL (payload format 2.0)."""
     return {
         "version": "2.0",
         "routeKey": "$default",
@@ -54,7 +41,7 @@ def function_url_event(path: str, query: str = "") -> dict:
         "headers": {"host": "example.lambda-url.eu-central-1.on.aws", "accept": "*/*"},
         "requestContext": {
             "http": {
-                "method": "GET",
+                "method": method,
                 "path": path,
                 "protocol": "HTTP/1.1",
                 "sourceIp": "203.0.113.7",
@@ -66,47 +53,74 @@ def function_url_event(path: str, query: str = "") -> dict:
     }
 
 
-def test_json_route_answers_through_the_adapter() -> None:
+def _decode(response: dict) -> str:
+    body = response["body"]
+    return base64.b64decode(body).decode("utf-8") if response["isBase64Encoded"] else body
+
+
+def test_health_route_reports_archived_static_demo() -> None:
     response = handler(function_url_event("/api/health"), None)
 
     assert response["statusCode"] == 200
     body = json.loads(response["body"])
-    assert body["mode"] in {"live", "mock"}
+    assert body["mode"] == "archived-static-demo"
+    assert body["agent_execution"] is False
+    assert body["live_cluster"] is False
 
 
-def test_query_string_reaches_the_route() -> None:
-    """`rawQueryString` is a separate field -- an adapter that ignores it looks fine on
-    parameterless routes and then silently breaks every search."""
-    response = handler(
-        function_url_event("/api/recall", "query=billing+schema+migration&limit=3"), None
-    )
+@pytest.mark.parametrize(
+    ("path", "query"),
+    [
+        ("/api/status", ""),
+        ("/api/claims", ""),
+        ("/api/denials", ""),
+        ("/api/recall", "query=billing+schema+migration&limit=3"),
+        ("/api/live", "events=10"),
+        ("/API/recall", "query=case-insensitive"),
+        ("/api", ""),
+        ("/ws", ""),
+        ("/ws/chat", ""),
+        ("/openapi.json", ""),
+        ("/docs", ""),
+        ("/redoc", ""),
+    ],
+)
+def test_retired_api_and_docs_routes_return_410(path: str, query: str) -> None:
+    response = handler(function_url_event(path, query), None)
 
-    assert response["statusCode"] == 200
+    assert response["statusCode"] == 410
     body = json.loads(response["body"])
-    assert body["query"] == "billing schema migration"
-    assert len(body["hits"]) <= 3
+    assert body["mode"] == "archived-static-demo"
+    assert body["agent_execution"] is False
+    assert body["live_cluster"] is False
 
 
-def test_a_rejected_query_string_still_comes_back_as_its_own_status() -> None:
-    """A 400 from FastAPI's own validation has to survive the adapter as a 400, not
-    become a 500 or an unhandled exception in the Lambda log."""
-    response = handler(function_url_event("/api/recall", "query=x&outcomes=nonsense"), None)
+@pytest.mark.parametrize("method", ["POST", "PUT", "PATCH", "DELETE", "OPTIONS"])
+@pytest.mark.parametrize("path", ["/", "/live", "/api/health", "/api/recall", "/api/live"])
+def test_mutating_methods_cannot_execute(method: str, path: str) -> None:
+    response = handler(function_url_event(path, method=method), None)
 
-    assert response["statusCode"] == 400
+    assert response["statusCode"] == 410
+    body = json.loads(response["body"])
+    assert body["agent_execution"] is False
 
 
-def test_index_route_returns_html() -> None:
-    """`/` is a FileResponse, a different Starlette path than the JSON routes."""
+def test_index_route_returns_archived_html_with_strict_csp() -> None:
     response = handler(function_url_event("/"), None)
 
     assert response["statusCode"] == 200
     assert "text/html" in response["headers"]["content-type"]
-    assert "<title>Roshambo" in _decode(response)
+    csp = response["headers"]["content-security-policy"]
+    assert "connect-src 'none'" in csp
+    assert "form-action 'none'" in csp
+    assert "unsafe-inline" not in csp
+    html = _decode(response)
+    assert "Archived demo" in html
+    assert "ausschließlich" in html
+    assert "Abläufe" in html
 
 
 def test_binary_asset_survives_the_round_trip() -> None:
-    """The logo is a PNG. It has to come back base64-encoded, flagged as such, and byte
-    for byte identical -- otherwise the deployed page quietly loses its branding."""
     on_disk = (REPO_ROOT / "assets" / "roshambo-favicon.png").read_bytes()
 
     response = handler(function_url_event("/assets/roshambo-favicon.png"), None)
@@ -120,8 +134,3 @@ def test_unknown_path_is_a_404_not_a_crash() -> None:
     response = handler(function_url_event("/does-not-exist"), None)
 
     assert response["statusCode"] == 404
-
-
-def _decode(response: dict) -> str:
-    body = response["body"]
-    return base64.b64decode(body).decode("utf-8") if response["isBase64Encoded"] else body

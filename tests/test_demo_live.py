@@ -1,20 +1,8 @@
-"""The live map (demo/static/live.html + GET /api/live) in mock mode.
-
-The live map is the replay viewer's projection pointed at the present: one read-only
-snapshot endpoint (roster + active claims + recent audit events) and one static page
-that polls it. These tests go through the same Lambda Function URL adapter as
-``test_demo_lambda_entry.py`` on purpose -- the map's target host is the deployed
-Function URL, so proving the route through the adapter proves the shape that actually
-ships, not just what uvicorn would serve locally.
-
-No cluster is needed: the app answers ``"mode": "mock"`` here, and the assertions are
-about the snapshot's *shape* -- the contract ``live.html`` renders from -- not about
-live data.
-"""
+"""Contract tests for the archived static demo views and asset isolation."""
 
 from __future__ import annotations
 
-import json
+import ast
 import sys
 from pathlib import Path
 
@@ -28,95 +16,74 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from demo.lambda_entry import handler  # noqa: E402
-from tests.test_demo_lambda_entry import function_url_event  # noqa: E402
+from tests.test_demo_lambda_entry import _decode, function_url_event  # noqa: E402
+
+STATIC_DIR = REPO_ROOT / "demo" / "static"
 
 
-def get_json(path: str, query: str = "") -> tuple[int, dict]:
-    resp = handler(function_url_event(path, query), context=None)
-    body = json.loads(resp["body"]) if resp.get("body") else {}
-    return resp["statusCode"], body
+def test_live_page_is_served_as_static_archive() -> None:
+    resp = handler(function_url_event("/live"), None)
 
-
-def test_api_live_mock_snapshot_shape() -> None:
-    status, body = get_json("/api/live")
-    assert status == 200
-    assert body["mode"] == "mock"
-    assert body["swarm_id"] == "mock-swarm"
-    assert "now" in body
-    counters = body["counters"]
-    for key in ("agents", "active_claims", "trails", "failures", "facts"):
-        assert isinstance(counters[key], int)
-    assert isinstance(body["agents"], list) and body["agents"]
-    for agent in body["agents"]:
-        assert agent["agent_id"]
-        assert agent["framework"]
-        assert agent["host"]
-        assert "last_heartbeat" in agent
-    assert isinstance(body["claims"], list)
-    assert isinstance(body["events"], list) and body["events"]
-    for event in body["events"]:
-        assert "created_at" in event
-        assert "verb" in event
-        assert "allowed" in event
-
-
-def test_api_live_mock_spans_two_hosts() -> None:
-    """The map's whole point is grouping by host; the mock must exercise it."""
-    _, body = get_json("/api/live")
-    hosts = {agent["host"] for agent in body["agents"]}
-    assert len(hosts) >= 2
-
-
-def test_api_live_mock_contains_a_denial_naming_the_holder() -> None:
-    """live.html's conflict flash parses "held by <id>" from a denial's reason --
-    the same convention the replay viewer and the audit log use."""
-    _, body = get_json("/api/live")
-    denials = [e for e in body["events"] if e["verb"] == "claim" and not e["allowed"]]
-    assert denials, "mock events must include at least one denial"
-    assert any("held by " in (e.get("reason") or "") for e in denials)
-
-
-def test_api_live_never_serves_recall_events() -> None:
-    """A recall's ``resource`` is a visitor's free-text search from the public demo's
-    search box; serving it on ``/api/live`` would broadcast one visitor's input to
-    every watcher of the map. The mock event list deliberately contains a recall row
-    (demo/app.py) so this asserts the filter, not the absence of data."""
-    from demo.app import _MOCK_EVENTS
-
-    assert any(e["verb"] == "recall" for e in _MOCK_EVENTS)
-    _, body = get_json("/api/live")
-    assert all(e["verb"] != "recall" for e in body["events"])
-
-
-def test_api_live_events_window_is_bounded() -> None:
-    _, body = get_json("/api/live", "events=2")
-    assert len(body["events"]) <= 2
-    status, _ = get_json("/api/live", "events=0")
-    assert status == 422  # ge=1 -- the window cannot be empty or negative
-
-
-def test_live_page_is_served() -> None:
-    resp = handler(function_url_event("/live"), context=None)
     assert resp["statusCode"] == 200
     assert "text/html" in resp["headers"].get("content-type", "")
-    import base64
+    csp = resp["headers"].get("content-security-policy", "")
+    assert "connect-src 'none'" in csp
+    assert "form-action 'none'" in csp
+    html = _decode(resp)
+    assert "live map (archived)" in html
+    assert "ausschließlich" in html
+    assert "static/live.js" in html
+    assert "static/live.css" in html
 
-    html = (
-        base64.b64decode(resp["body"]).decode("utf-8")
-        if resp.get("isBase64Encoded")
-        else resp["body"]
-    )
-    assert "live map" in html
-    assert "api/live" in html  # relative on purpose; see the page's head comment
 
-
-def test_index_links_to_the_live_map() -> None:
-    resp = handler(function_url_event("/"), context=None)
-    import base64
-
-    html = (
-        base64.b64decode(resp["body"]).decode("utf-8")
-        if resp.get("isBase64Encoded")
-        else resp["body"]
-    )
+def test_index_links_to_the_archived_live_map() -> None:
+    resp = handler(function_url_event("/"), None)
+    html = _decode(resp)
     assert 'href="live"' in html
+
+
+def test_static_live_assets_are_served() -> None:
+    for path, content_type in (
+        ("/static/app.js", "javascript"),
+        ("/static/live.js", "javascript"),
+        ("/static/live.css", "text/css"),
+    ):
+        resp = handler(function_url_event(path), None)
+        assert resp["statusCode"] == 200
+        assert content_type in resp["headers"].get("content-type", "")
+
+
+def test_frontend_contains_no_network_calls_or_inline_code() -> None:
+    for name in ("app.js", "live.js", "index.html", "live.html"):
+        text = (STATIC_DIR / name).read_text(encoding="utf-8")
+        for forbidden in (
+            "fetch(",
+            "XMLHttpRequest",
+            "WebSocket",
+            "EventSource",
+            "sendBeacon",
+            "/api/",
+        ):
+            assert forbidden not in text, f"{name} unexpectedly references {forbidden!r}"
+
+    for html_name in ("index.html", "live.html"):
+        html = (STATIC_DIR / html_name).read_text(encoding="utf-8")
+        assert "<style" not in html.lower()
+        assert "style=" not in html.lower()
+
+
+def test_demo_web_app_is_isolated_from_database_and_aws_modules() -> None:
+    app_source = (REPO_ROOT / "demo" / "app.py").read_text(encoding="utf-8")
+    assert "ROSHAMBO_DSN" not in app_source
+    tree = ast.parse(app_source)
+    imported_roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                imported_roots.add(alias.name.split(".")[0])
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            imported_roots.add(node.module.split(".")[0])
+            if node.module.startswith("demo."):
+                imported_roots.add(node.module)
+    for forbidden in ("roshambo", "psycopg", "boto3", "demo.queries"):
+        assert forbidden not in imported_roots

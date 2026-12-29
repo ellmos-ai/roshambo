@@ -3,13 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Roshambo — the multi-agent coordinator</title>
-  <!-- Every URL on this page is relative on purpose: served at "/" they resolve to
-       /static/... and /assets/..., and behind a reverse proxy under a path prefix
-       (ROSHAMBO_DEMO_ROOT_PATH) they resolve under that prefix instead. A leading
-       slash would hard-code "this app owns the domain root", which the not-yet-chosen
-       host may well not grant. `style.css` without the `static/` segment was also
-       simply a 404: the stylesheet is served by the /static mount, not from "/". -->
+  <title>Roshambo — Archived demo</title>
   <link rel="icon" type="image/png" href="assets/roshambo-favicon.png">
   <link rel="stylesheet" href="static/style.css">
 </head>
@@ -21,12 +15,17 @@
         <img src="assets/roshambo-mark-dark.png" alt="" class="logo-mark">
         <div>
           <h1>Roshambo</h1>
-          <p class="tagline">The multi-agent coordinator
-            · <a href="live" style="color:#8fb4e8">live map &rarr;</a></p>
+          <p class="tagline">The multi-agent coordinator — archived static demo
+            · <a href="live">live map (archived) &rarr;</a></p>
         </div>
       </div>
-      <div id="mode-banner" class="mode-banner mode-banner--hidden">
-        <span class="mode-banner-text">MOCK MODE — no live CockroachDB cluster connected. Example data only.</span>
+      <div id="mode-banner" class="mode-banner" role="note">
+        <span class="mode-banner-text">
+          <strong>ARCHIVED HACKATHON DEMO &middot; STATIC SIMULATION</strong> —
+          The competition has ended. No live CockroachDB cluster or AWS backend is connected;
+          all records and search results below are fixed local examples.
+          <span lang="de">Archivansicht: ausschließlich lokale Beispieldaten und simulierte Abläufe.</span>
+        </span>
       </div>
     </header>
 
@@ -62,7 +61,7 @@
 
     <!-- Active Claims Panel -->
     <section class="panel">
-      <h2>Active Claims</h2>
+      <h2>Active Claims <span class="panel-hint">— static example snapshot</span></h2>
       <div id="claims-container">
         <table class="claims-table">
           <thead>
@@ -85,12 +84,8 @@
     </section>
 
     <!-- Denied Claims Panel -->
-    <!-- Beat 1's other half: the losers of a race. A denial is a return value, not a
-         row, so what is listed here are the abandoned trails the losing workers wrote
-         about themselves -- which is also why they survive the winner releasing its
-         lease. Each line names who was working and what they were doing. -->
     <section class="panel">
-      <h2>Turned Away <span class="panel-hint">— lost races, newest first</span></h2>
+      <h2>Turned Away <span class="panel-hint">— lost races, static example</span></h2>
       <div id="denials-container">
         <table class="claims-table">
           <thead>
@@ -113,7 +108,7 @@
 
     <!-- Recall Search Panel -->
     <section class="panel">
-      <h2>Recall Search</h2>
+      <h2>Recall Search <span class="panel-hint">— local example filter only (no database call)</span></h2>
       <div class="search-controls">
         <div class="search-inputs">
           <input
@@ -122,7 +117,7 @@
             placeholder="e.g. migrate billing schema"
             class="search-input"
           >
-          <button id="search-button" class="search-button">Search</button>
+          <button id="search-button" type="button" class="search-button">Search local examples</button>
         </div>
         <div class="search-filters">
           <div class="filter-group">
@@ -156,6 +151,6 @@
     </section>
   </div>
 
-  <script src="static/app.js"></script>
+  <script src="static/app.js" defer></script>
 </body>
 </html>
