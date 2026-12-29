@@ -1,5 +1,9 @@
 # Roshambo
 
+> [!IMPORTANT]
+> **Archiviert.** Dieses Repository enthält den abgeschlossenen Beitrag zum CockroachDB × AWS Hackathon 2026 und wird nicht mehr gepflegt.
+> Die Entwicklung geht weiter in [open201miles/201miles-roshambo](https://github.com/open201miles/201miles-roshambo).
+
 [![Tests](https://img.shields.io/badge/Tests-189%20passed%20%7C%2050%20skipped-success.svg)](https://github.com/ellmos-ai/roshambo)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](pyproject.toml)
 [![Ecosystem](https://img.shields.io/badge/ellmos--ai-framework-blue.svg)](https://github.com/ellmos-ai)
