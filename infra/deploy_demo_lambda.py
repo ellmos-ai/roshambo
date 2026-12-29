@@ -2,34 +2,28 @@
 """Package, deploy, and tear down the ``roshambo-demo`` Lambda Function URL.
 
 Plain boto3 + zipfile, matching ``deploy_lambda.py`` (see ``infra/README.md`` for why this
-repository does not use SAM/CDK/CloudFormation). This script covers the **demo web app**
-(``demo/app.py`` behind ``demo/lambda_entry.py``'s Mangum adapter) -- a different function
-from ``deploy_lambda.py``'s ``roshambo-worker``, which runs the autonomous Bedrock worker.
-The two are independent: this one needs no Bedrock and no S3, only read access to the
-CockroachDB cluster.
+repository does not use SAM/CDK/CloudFormation). This script covers the **archived static
+web app** (``demo/app.py`` behind ``demo/lambda_entry.py``'s Mangum adapter) -- a
+different function from ``deploy_lambda.py``'s ``roshambo-worker``. The web app serves
+fixed example data: it needs no CockroachDB, no Bedrock, no S3, no DSN and no certificate.
 
 Subcommands
 -----------
 
 ``package``      Build ``roshambo-demo.zip``: ``demo/`` (app + Lambda adapter + static
-                 frontend, not the standalone scripts), ``src/roshambo`` (frozen import
-                 path ``demo/lambda_entry.py`` relies on), ``assets/`` (logo/favicon
-                 ``demo/app.py`` mounts at ``/assets``), the CockroachDB TLS root
-                 certificate, and the third-party runtime dependencies (``mangum``,
-                 ``fastapi``, ``starlette``, ``pydantic``, ``psycopg[binary]``) as
+                 frontend, not the standalone scripts), ``assets/`` (logo/favicon
+                 ``demo/app.py`` mounts at ``/assets``) and the runtime dependencies
+                 (``mangum``, ``fastapi``, ``starlette``, ``pydantic``) as
                  Lambda-compatible (manylinux) wheels regardless of the platform this
                  script runs on. Deliberately **no** ``uvicorn`` -- Mangum replaces it.
 ``create-role``  Create or update the least-privilege execution role: CloudWatch Logs
-                 only (``AWSLambdaBasicExecutionRole``), nothing else. The demo only
-                 reads from CockroachDB over the network; it needs no AWS permission
-                 beyond writing its own log group.
+                 only (``AWSLambdaBasicExecutionRole``), nothing else.
 ``deploy``       Create or update the Lambda function from a packaged zip, with a
-                 **reserved concurrency of 5** as a hard cost brake on a publicly
-                 invokable endpoint (see "Cost guard" below).
+                 **reserved concurrency of 5** as a cost brake (see "Cost guard" below).
+                 The environment is replaced by ``ROSHAMBO_ARCHIVE_MODE=1``.
 ``enable-url``   Create the public Function URL (``AuthType=NONE``) and the matching
-                 resource policy statement that actually allows anonymous invocation --
-                 the two are easy to conflate; ``AuthType=NONE`` alone still returns
-                 403 without the ``add_permission`` call this subcommand also makes.
+                 resource policy statements that actually allow anonymous invocation --
+                 ``AuthType=NONE`` alone still returns 403.
 ``teardown``     Best-effort delete of the function, its Function URL, its role, and
                  its log group. Not a transactional stack deletion, same caveat as
                  ``deploy_lambda.py``.
@@ -37,47 +31,16 @@ Subcommands
 Why a second script instead of extending ``deploy_lambda.py``
 ---------------------------------------------------------------
 
-``deploy_lambda.py`` packages ``src/roshambo`` alone at the zip root (handler
-``roshambo.aws.worker.lambda_handler``) and its execution role needs Bedrock + S3. This
-function packages ``demo/`` **and** ``src/roshambo`` side by side (handler
-``demo.lambda_entry.handler``, which inserts ``/var/task`` and ``/var/task/src`` onto
-``sys.path`` itself -- see that file), pulls in an entirely different dependency set (a
-web framework, not a Bedrock client), and its role needs nothing but log-write access.
-Folding both into one script's argument surface would make every flag conditional on
-which function is being built; two small scripts stay legible.
+``deploy_lambda.py`` packages ``src/roshambo`` alone at the zip root and its execution
+role needs Bedrock + S3. This function packages ``demo/`` (handler
+``demo.lambda_entry.handler``), a web framework instead of a Bedrock client, and its role
+needs nothing but log-write access. Two small scripts stay legible.
 
 Cost guard
 ----------
 
-This endpoint has no authentication (see ``demo/README.md``, "Not built here") and its
-Function URL is meant to be shared publicly for a hackathon demo. Two independent caps
-keep an accidental traffic spike or scraper from being expensive: ``ReservedConcurrentExecutions=5``
-here (at most 5 concurrent invocations regardless of request volume) and the AWS Budget
-already configured on the account (``roshambo-hackathon-cap``, 100 USD/month, checked
-before this script existed). Both are cost brakes, not security controls -- there is
-still no auth on the endpoint itself.
-
-TLS certificate decision
--------------------------
-
-The configured cluster's certificate chains to ISRG Root X1 (Let's Encrypt) -- a public
-CA, but that does not make ``sslrootcert`` optional. libpq's ``sslmode=verify-full``
-looks for a root certificate at an explicit path (or ``~/.postgresql/root.crt``, which
-does not exist inside a fresh Lambda execution environment); it does not fall back to
-the OS/OpenSSL system trust store unless the connection string says ``sslrootcert=system``,
-a libpq 16+ behaviour this project does not assume. So the certificate is bundled into
-the deployment package (``certs/root.crt``) and ``deploy`` rewrites the DSN's
-``sslrootcert`` to point at its path inside the running function
-(``/var/task/certs/root.crt``) rather than relying on anything being present on the
-host. This mirrors ``demo/README.md``'s own troubleshooting section, which already tells
-a developer running locally to do the same thing by hand.
-
-Nothing in this file embeds the certificate, the DSN, or any other credential -- the
-certificate is read from a path given via ``--cert-source``/``ROSHAMBO_DEMO_TLS_ROOT_CERT``
-at package time (never defaulted to a personal machine path, per ``CONTRACT.md``'s ground
-rule against absolute personal paths in this repository), and the DSN comes from
-``ROSHAMBO_DSN`` in the deploying shell's environment at deploy time, exactly like
-``deploy_lambda.py``.
+The endpoint has no authentication. ``ReservedConcurrentExecutions=5`` caps concurrent
+invocations regardless of request volume. It is a cost brake, not a security control.
 """
 
 from __future__ import annotations
@@ -95,7 +58,6 @@ from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEMO_DIR = REPO_ROOT / "demo"
-SRC_DIR = REPO_ROOT / "src" / "roshambo"
 ASSETS_DIR = REPO_ROOT / "assets"
 INFRA_DIR = Path(__file__).resolve().parent
 BUILD_DIR = INFRA_DIR / "build"
@@ -105,11 +67,8 @@ FUNCTION_NAME = "roshambo-demo"
 ROLE_NAME = "roshambo-demo-lambda-role"
 HANDLER = "demo.lambda_entry.handler"
 BASIC_EXECUTION_POLICY_ARN = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-
-# The Lambda runtime unpacks the deployment zip to this fixed path -- see
-# docs.aws.amazon.com/lambda/latest/dg/python-package.html.
-LAMBDA_TASK_ROOT = "/var/task"
-CERT_ARCNAME = "certs/root.crt"
+FUNCTION_DESCRIPTION = "Roshambo archived static demo (example data only)."
+ROLE_DESCRIPTION = "Execution role for the roshambo-demo Lambda: own log group only."
 
 # Only the files the running app actually imports -- not the standalone scripts
 # (`run_collision_demo.py`, `run_story.py`, `local_agent_worker.py`) or `multivendor/`,
@@ -274,15 +233,14 @@ def cmd_create_role(args: argparse.Namespace) -> None:
         role = iam.create_role(
             RoleName=role_name,
             AssumeRolePolicyDocument=json.dumps(trust_policy),
-            Description="Execution role for the roshambo-demo Lambda (least privilege: "
-            "own log group only, no Bedrock, no S3 -- the demo only reads CockroachDB "
-            "over the network).",
+            Description=ROLE_DESCRIPTION,
         )
         role_arn = role["Role"]["Arn"]
         print(f"created role {role_arn}")
     except iam.exceptions.EntityAlreadyExistsException:
         role = iam.get_role(RoleName=role_name)
         role_arn = role["Role"]["Arn"]
+        iam.update_role(RoleName=role_name, Description=ROLE_DESCRIPTION)
         print(f"role {role_arn} already exists, reusing it")
 
     iam.attach_role_policy(RoleName=role_name, PolicyArn=BASIC_EXECUTION_POLICY_ARN)
@@ -294,7 +252,7 @@ def cmd_create_role(args: argparse.Namespace) -> None:
 
 
 def cmd_deploy(args: argparse.Namespace) -> None:
-    env_vars = _demo_environment(cert_runtime_path=args.cert_runtime_path)
+    env_vars = _demo_environment()
     boto3 = _import_boto3()
 
     zip_path = Path(args.zip) if args.zip else DEFAULT_ZIP_PATH
@@ -327,8 +285,7 @@ def cmd_deploy(args: argparse.Namespace) -> None:
             MemorySize=args.memory,
             Environment={"Variables": env_vars},
             Architectures=[args.arch],
-            Description="Roshambo hackathon demo web app (read-only view of live claims, "
-            "denials, and recall search) behind a Lambda Function URL.",
+            Description=FUNCTION_DESCRIPTION,
         )
         print(f"created function {response['FunctionArn']}")
     except lam.exceptions.ResourceConflictException:
@@ -342,6 +299,7 @@ def cmd_deploy(args: argparse.Namespace) -> None:
             Timeout=args.timeout,
             MemorySize=args.memory,
             Environment={"Variables": env_vars},
+            Description=FUNCTION_DESCRIPTION,
         )
         _wait_for_update_settled(lam, args.function_name)
         print(f"updated function code and configuration for {args.function_name}")
@@ -395,30 +353,13 @@ def _wait_for_update_settled(lam: Any, function_name: str, *, attempts: int = 10
         time.sleep(2)
 
 
-def _demo_environment(*, cert_runtime_path: str = "") -> dict[str, str]:
+def _demo_environment() -> dict[str, str]:
     """Lambda environment variables for the archived demo function.
 
-    The archived static demo never connects to CockroachDB or AWS Bedrock, so no
+    The static archive never connects to CockroachDB or AWS Bedrock, so no
     ``ROSHAMBO_DSN`` or Bedrock configuration is passed into the Lambda runtime.
     """
-    del cert_runtime_path
     return {"ROSHAMBO_ARCHIVE_MODE": "1"}
-
-
-def _ensure_sslrootcert(dsn: str, cert_runtime_path: str) -> str:
-    """Point ``sslrootcert`` at the certificate bundled into the deployment package.
-
-    Only touches the DSN when ``sslmode`` requires certificate verification
-    (``verify-full``/``verify-ca``) and no ``sslrootcert`` is already present -- a DSN
-    that already specifies one, or that uses ``sslmode=disable``/``require`` (no
-    verification), is left alone.
-    """
-    if "sslrootcert=" in dsn:
-        return dsn
-    if "sslmode=verify-full" not in dsn and "sslmode=verify-ca" not in dsn:
-        return dsn
-    separator = "&" if "?" in dsn else "?"
-    return f"{dsn}{separator}sslrootcert={cert_runtime_path}"
 
 
 # -------------------------------------------------------------------------- enable-url
@@ -545,11 +486,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_package.add_argument("--output", help=f"zip output path (default: {DEFAULT_ZIP_PATH})")
     p_package.add_argument("--python-version", default="3.12")
     p_package.add_argument("--arch", default="x86_64", choices=sorted(PLATFORM_TAGS))
-    p_package.add_argument(
-        "--cert-source",
-        help="path to the CockroachDB TLS root certificate to bundle "
-        "(or set ROSHAMBO_DEMO_TLS_ROOT_CERT)",
-    )
     p_package.set_defaults(func=cmd_package)
 
     p_role = sub.add_parser("create-role", help="create/update the least-privilege execution role")
@@ -566,11 +502,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_deploy.add_argument("--memory", type=int, default=512)
     p_deploy.add_argument("--timeout", type=int, default=15)
     p_deploy.add_argument("--reserved-concurrency", type=int, default=5)
-    p_deploy.add_argument(
-        "--cert-runtime-path",
-        default=f"{LAMBDA_TASK_ROOT}/{CERT_ARCNAME}",
-        help="path the packaged certificate will have inside the running function",
-    )
     p_deploy.add_argument("--no-retry", action="store_true", help=argparse.SUPPRESS)
     p_deploy.set_defaults(func=cmd_deploy)
 

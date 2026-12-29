@@ -134,3 +134,30 @@ def test_unknown_path_is_a_404_not_a_crash() -> None:
     response = handler(function_url_event("/does-not-exist"), None)
 
     assert response["statusCode"] == 404
+
+
+def test_deploy_script_is_dsn_free_and_refreshes_the_description(tmp_path, monkeypatch) -> None:
+    """No AWS call: boto3 is replaced by a mock."""
+    from unittest.mock import MagicMock
+
+    sys.path.insert(0, str(REPO_ROOT / "infra"))
+    import deploy_demo_lambda as deploy
+
+    options = deploy.build_parser().format_help()
+    assert "cert" not in options
+    assert deploy._demo_environment() == {"ROSHAMBO_ARCHIVE_MODE": "1"}
+
+    boto3 = MagicMock()
+    lam = boto3.client.return_value
+    lam.exceptions.ResourceConflictException = type("Conflict", (Exception,), {})
+    lam.exceptions.InvalidParameterValueException = type("Invalid", (Exception,), {})
+    lam.create_function.side_effect = lam.exceptions.ResourceConflictException()
+    lam.get_function_configuration.return_value = {"LastUpdateStatus": "Successful"}
+    monkeypatch.setattr(deploy, "_import_boto3", lambda: boto3)
+    zip_path = tmp_path / "demo.zip"
+    zip_path.write_bytes(b"zip")
+
+    assert deploy.main(["deploy", "--zip", str(zip_path), "--role-arn", "arn:test"]) == 0
+    updated = lam.update_function_configuration.call_args.kwargs
+    assert updated["Description"] == deploy.FUNCTION_DESCRIPTION
+    assert updated["Environment"] == {"Variables": {"ROSHAMBO_ARCHIVE_MODE": "1"}}

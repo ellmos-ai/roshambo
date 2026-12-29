@@ -28,16 +28,9 @@ the same time, and exactly one throw wins. That is the shape of the problem this
 project solves for agent swarms — except here, the winner is not decided by chance, it
 is decided by a serializable transaction in CockroachDB.
 
-> **[Archived demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
-> The CockroachDB × AWS Hackathon has ended; the demo web application in `demo/` is
-> retired to a static archive (`archived-static-demo` in `/api/health`, local example
-> data only, no CockroachDB cluster or AWS backend connections, retired API routes return
-> HTTP `410`). Historical live deployment details remain in
-> [`demo/README.md`](demo/README.md#deployed) and `docs/EVIDENCE-*.md`.
->
-> **[The live map (archived) →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
-> static archive snapshot of the machine-panel view, sibling to the permanent replay
-> viewer below.
+> **Web app: static archive.** The web app in `demo/` is a static archive with fixed
+> example data and can be run locally (`python demo/serve.py --dev`, see
+> [See it running](#see-it-running)). The former public address is no longer maintained.
 >
 > **[Watch the field run →](https://github.com/ellmos-ai/roshambo-starmap)** 27 agents
 > from five vendors on two machines built an invented star chart under lease
@@ -56,13 +49,11 @@ is decided by a serializable transaction in CockroachDB.
 | DevPost entry | <https://devpost.com/software/roshambo-pvtfj8> |
 | Video (2:59) | <https://youtu.be/QHfwyeGW1R0> |
 | Evidence repo (MIT) | <https://github.com/ellmos-ai/roshambo-starmap> |
-| Live demo (AWS Lambda) | <https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/> |
-| Live map (agent GPS) | <https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live> |
 | Run replay (online) | <https://ellmos-ai.github.io/roshambo-starmap/replay/> |
 | Planetarium (online) | <https://ellmos-ai.github.io/roshambo-starmap/planetarium.html> |
 | lock-master (predecessor) | <https://github.com/dev-bricks/lock-master> |
 
-![Roshambo demo web app: a dark-themed dashboard showing Swarm ID, agent/claim/trail counters, an Active Claims table with one lease held by mcp-agent, a Turned Away table showing two other agents told who holds the resource and what they are doing, and a Recall Search box](docs/screenshots/01-collision.png)
+![Historical screenshot from the hackathon, Roshambo demo web app: a dark-themed dashboard showing Swarm ID, agent/claim/trail counters, an Active Claims table with one lease held by mcp-agent, a Turned Away table showing two other agents told who holds the resource and what they are doing, and a Recall Search box](docs/screenshots/01-collision.png)
 
 ```mermaid
 graph TD
@@ -242,7 +233,6 @@ flowchart TB
 
     subgraph AWS["AWS"]
         L["AWS Lambda<br/>roshambo-worker (packaged)"]
-        D["AWS Lambda<br/>demo web app (Function URL, live)"]
         B["Amazon Bedrock<br/>Titan embed v2 + Claude"]
         S3["Amazon S3<br/>artifacts, large payloads"]
     end
@@ -268,7 +258,6 @@ flowchart TB
     L --> B
     L --> S3
     MCPC --> B
-    D --> CRDB
     T2 -. "artifact_uri" .-> S3
 ```
 
@@ -325,13 +314,12 @@ as believable, not yet as independently documented:
 - Infrastructure-as-code / provisioning scripts (`infra/`) — Lambda packaging and
   deploy, IAM policy, `ccloud`-based cluster provisioning
 
-Deployed and reachable, not just packaged:
+The web app:
 
-- The demo web application (`demo/`) — retired to a static archive after the hackathon
+- The demo web application (`demo/`) was retired to a static archive after the hackathon
   (`archived-static-demo` in `/api/health`, local example data only, retired API routes
-  return HTTP `410`, no CockroachDB/AWS connection) — is configured for deployment behind
-  the public AWS Lambda Function URL via `infra/deploy_demo_lambda.py`; historical live
-  deployment notes are in [`demo/README.md`](demo/README.md#deployed).
+  return HTTP `410`, no CockroachDB/AWS connection). It can be run locally, see
+  [See it running](#see-it-running).
 
 ## Quickstart
 
@@ -384,24 +372,28 @@ Then, inside Claude Code, run `/mcp` to confirm it connected and lists eight too
 
 ## See it running
 
-There is a small web app that shows a live swarm — who holds which lease, who was turned
-away and by whom, and a `recall()` search box — plus a script that plays the four-part
-demo scenario against a real cluster, one beat at a time:
+The web app in `demo/` is a static archive: it shows fixed example data (leases, turned
+away agents, recall results) and needs no cluster and no credentials.
 
 ```bash
 pip install -r demo/requirements.txt
-export ROSHAMBO_EMBEDDING_PROVIDER="placeholder"   # see the note below
 python demo/serve.py --dev                          # http://127.0.0.1:8000/
+```
 
+The four-part scenario still runs as a command-line script against a real cluster
+(`ROSHAMBO_DSN` required), one beat at a time. It prints to the terminal; the web app
+does not reflect it.
+
+```bash
+export ROSHAMBO_EMBEDDING_PROVIDER="placeholder"   # see the note below
 python demo/run_story.py --beat 1   # three agents collide; one lease, two informed refusals
 python demo/run_story.py --beat 2   # the winner hits a dead end and records it
 python demo/run_story.py --beat 3   # a new session finds that failure and picks another route
 python demo/run_story.py --beat 4   # a holder goes silent; the lease lapses and is taken over
 ```
 
-Full walkthrough, including what to watch on screen during each beat:
-[`demo/README.md`](demo/README.md). Screenshots of it running against a CockroachDB Cloud
-cluster: [`docs/screenshots/`](docs/screenshots/).
+Details: [`demo/README.md`](demo/README.md). Screenshots from the hackathon version of the
+web app running against a CockroachDB Cloud cluster: [`docs/screenshots/`](docs/screenshots/).
 
 The acceptance number for the coordination claim is measured, not asserted:
 `python demo/run_story.py --measure --rounds 10` races three agents for one resource ten
@@ -410,23 +402,10 @@ denial naming the actual winner. Ten of ten passed against the cloud cluster; th
 different runtimes won. Method, numbers and what did *not* work are in
 [`docs/EVIDENCE-demo.md`](docs/EVIDENCE-demo.md).
 
-Two things worth knowing before you record or judge anything:
-
-* The app **falls back to labelled mock data** whenever it cannot reach a cluster, rather
-  than crashing. Check `curl http://127.0.0.1:8000/api/health` for `"mode":"live"` first;
-  the page also shows a banner in mock mode.
-* `ROSHAMBO_EMBEDDING_PROVIDER=placeholder` selects the offline embedder that ranks by
-  **lexical overlap** (word tokens and character trigrams). It is the only offline
-  embedder with usable retrieval signal, but it is not a semantic model — see
-  [Known limitations](#known-limitations).
-
-The same app also runs as an AWS Lambda function behind a Function URL — its intended
-host — through one adapter, `demo.lambda_entry.handler`, with no second code path. That
-is why the frontend polls rather than opening a WebSocket, which a Function URL cannot
-do. This is exactly how the public demo linked at the top of this README is deployed
-(see [Status](#status) and [`demo/README.md`](demo/README.md#deployed)); that the
-handler answers Function-URL-shaped events, binary assets and query strings included,
-is additionally verified in `tests/test_demo_lambda_entry.py`.
+`ROSHAMBO_EMBEDDING_PROVIDER=placeholder` selects the offline embedder that ranks by
+**lexical overlap** (word tokens and character trigrams). It is the only offline embedder
+with usable retrieval signal, but it is not a semantic model — see
+[Known limitations](#known-limitations).
 
 ### One tool, two situations
 
@@ -514,9 +493,9 @@ and to say what the agent actually did with them:
 | AWS service | How Roshambo uses it | Where in this repository |
 |---|---|---|
 | **Amazon Bedrock** | Titan Text Embeddings V2 (1024-dim) is the code path for embedding every trail and fact before it is written to CockroachDB; an offline, explicitly-non-semantic embedder stands in whenever Bedrock access is unavailable (no credentials, or, as currently the case, no usable on-demand quota — see [`docs/EVIDENCE-bedrock.md`](docs/EVIDENCE-bedrock.md)), so the rest of the system still runs | `src/roshambo/embeddings.py` |
-| **AWS Lambda** | `roshambo-worker`: an autonomous handler that claims a resource, checks memory, does one unit of work, and writes back what happened — the "agents spawn autonomously and write constantly" half of the brief. The demo web application also runs on Lambda, behind a public Function URL in `eu-central-1` (deployed, live — see [Status](#status)) | `src/roshambo/aws/worker.py`, `demo/` |
+| **AWS Lambda** | `roshambo-worker`: an autonomous handler that claims a resource, checks memory, does one unit of work, and writes back what happened — the "agents spawn autonomously and write constantly" half of the brief. During the hackathon the demo web application also ran behind a Lambda Function URL; it is now a static archive (see [Status](#status)) | `src/roshambo/aws/worker.py`, `demo/` |
 | **Amazon S3** | Large trail/fact payloads are stored by `s3://` reference (`artifact_uri`) instead of inline in CockroachDB rows | `src/roshambo/aws/s3.py` |
-| **Amazon ECS Fargate** *(optional)* | Alternative hosting option for the demo web application (it currently runs on Lambda, see above) | `demo/` (see [Status](#status)) |
+| **Amazon ECS Fargate** *(optional)* | Was considered as alternative hosting for the demo web application; not built | `demo/` (see [Status](#status)) |
 
 ## Security: no free-form SQL, on purpose
 
@@ -603,13 +582,12 @@ as features:
   knows *who* works *where* (host snapshot) on *what* (resource + intent) and for
   *how long* (expiry, heartbeat). A "GPS" for a local fleet is a read view over that
   same data — and it turned out to be exactly the projection change this paragraph
-  predicted, not a schema change: the
-  [live map](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)
-  is deployed as part of the demo app (`/live`, one read-only snapshot endpoint),
-  sibling to the [replay view](https://ellmos-ai.github.io/roshambo-starmap/replay/)
-  built for the submission video, which turns any swarm's `audit_log` back into a
-  watchable game after the fact. Still open on this line: per-agent presence beyond
-  heartbeat recency, and a fleet-wide view across swarms.
+  predicted, not a schema change. The live map was built during the hackathon; in this
+  archive `/live` in the local web app is a static snapshot with example data. The
+  [replay view](https://ellmos-ai.github.io/roshambo-starmap/replay/) built for the
+  submission video turns a swarm's `audit_log` back into a watchable game after the fact.
+  Still open on this line: per-agent presence beyond heartbeat recency, and a fleet-wide
+  view across swarms.
 - **Agents spawned from AWS — building alongside, not just watching.**
   `roshambo-worker` (the Lambda handler implementing claim → recall → work →
   remember → release) is packaged and IAM-scripted but not yet deployed — see the
