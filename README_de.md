@@ -28,17 +28,12 @@ und genau ein Wurf gewinnt. Das ist die Form des Problems, das dieses Projekt f�
 Agentenschwärme löst — nur entscheidet hier nicht der Zufall, sondern eine
 serialisierbare Transaktion in CockroachDB.
 
-> **[Archiv-Demo →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/)**
-> Der CockroachDB × AWS Hackathon ist beendet; die Demo-Webanwendung unter `demo/` ist
-> auf ein statisches Archiv umgestellt (`archived-static-demo` unter `/api/health`,
-> ausschließlich lokale Beispieldaten, keine CockroachDB- oder AWS-Verbindung,
-> ehemalige Live-API-Endpunkte antworten mit HTTP `410`). Historische Deploy-Belege
-> bleiben in [`demo/README.md`](demo/README.md#deployed) dokumentiert.
+> **Web-App: statisches Archiv.** Die Web-App in `demo/` ist ein statisches Archiv mit
+> festen Beispieldaten und lässt sich lokal starten (`python demo/serve.py --dev`, siehe
+> [In Aktion sehen](#in-aktion-sehen)). Die frühere öffentliche Adresse wird nicht mehr
+> gepflegt.
 >
-> **[Die Live-Karte (Archiv) →](https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/live)**
-> statische Archivansicht der Host-Panels mit Beispieldaten (ohne Live-Polling).
-
-![Roshambo-Demo-Webanwendung: ein dunkel gestaltetes Dashboard mit Swarm-ID, Zählern für Agenten/Claims/Trails, einer Active-Claims-Tabelle mit einem von mcp-agent gehaltenen Lease, einer Turned-Away-Tabelle mit zwei weiteren Agenten, denen mitgeteilt wurde, wer die Ressource hält und woran gearbeitet wird, sowie einem Recall-Suchfeld](docs/screenshots/01-collision.png)
+![Historischer Screenshot aus dem Hackathon, Roshambo-Demo-Webanwendung: ein dunkel gestaltetes Dashboard mit Swarm-ID, Zählern für Agenten/Claims/Trails, einer Active-Claims-Tabelle mit einem von mcp-agent gehaltenen Lease, einer Turned-Away-Tabelle mit zwei weiteren Agenten, denen mitgeteilt wurde, wer die Ressource hält und woran gearbeitet wird, sowie einem Recall-Suchfeld](docs/screenshots/01-collision.png)
 
 ```mermaid
 graph TD
@@ -227,7 +222,6 @@ flowchart TB
         L["AWS Lambda<br/>roshambo-worker"]
         B["Amazon Bedrock<br/>Titan embed v2 + Claude"]
         S3["Amazon S3<br/>Artefakte, große Payloads"]
-        FG["ECS Fargate<br/>Demo-Webanwendung"]
     end
 
     subgraph CRDB["CockroachDB Cloud (Primärsystem)"]
@@ -251,7 +245,6 @@ flowchart TB
     L --> B
     L --> S3
     MCPC --> B
-    FG --> CRDB
     T2 -. "artifact_uri" .-> S3
 ```
 
@@ -305,13 +298,12 @@ nicht unabhängig dokumentiert zu behandeln:
 - Infrastructure-as-Code / Provisioning-Skripte (`infra/`) — Lambda-Packaging und
   -Deployment, IAM-Policy, `ccloud`-basiertes Cluster-Provisioning
 
-Deployed und erreichbar, nicht nur paketiert:
+Die Web-App:
 
-- Die Demo-Webanwendung (`demo/`) — nach Abschluss des Hackathons auf ein statisches
+- Die Demo-Webanwendung (`demo/`) wurde nach Abschluss des Hackathons auf ein statisches
   Archiv umgestellt (`archived-static-demo` unter `/api/health`, ausschließlich lokale
-  Beispieldaten, ehemalige Live-APIs liefern HTTP `410`, keine CockroachDB-/AWS-Verbindung)
-  — wird über `infra/deploy_demo_lambda.py` für die öffentliche AWS-Lambda-Function-URL
-  paketiert; historische Deploy-Belege stehen in [`demo/README.md`](demo/README.md#deployed).
+  Beispieldaten, ehemalige API-Endpunkte liefern HTTP `410`, keine CockroachDB-/AWS-
+  Verbindung). Sie lässt sich lokal starten, siehe [In Aktion sehen](#in-aktion-sehen).
 
 ## Schnellstart
 
@@ -367,24 +359,28 @@ acht Werkzeuge gelistet werden.
 
 ## In Aktion sehen
 
-Es gibt eine kleine Web-Anwendung, die einen laufenden Schwarm zeigt — wer welchen Lease
-hält, wer abgewiesen wurde und von wem, dazu ein `recall()`-Suchfeld — und ein Skript, das
-das vierteilige Demo-Szenario gegen einen echten Cluster spielt, Schlag für Schlag:
+Die Web-App in `demo/` ist ein statisches Archiv: Sie zeigt feste Beispieldaten (Leases,
+abgewiesene Agenten, Recall-Treffer) und braucht weder Cluster noch Zugangsdaten.
 
 ```bash
 pip install -r demo/requirements.txt
-export ROSHAMBO_EMBEDDING_PROVIDER="placeholder"   # siehe Hinweis unten
 python demo/serve.py --dev                          # http://127.0.0.1:8000/
+```
 
+Das vierteilige Szenario läuft weiterhin als Kommandozeilen-Skript gegen einen echten
+Cluster (`ROSHAMBO_DSN` erforderlich), Schlag für Schlag. Es schreibt ins Terminal; die
+Web-App bildet es nicht ab.
+
+```bash
+export ROSHAMBO_EMBEDDING_PROVIDER="placeholder"   # siehe Hinweis unten
 python demo/run_story.py --beat 1   # drei Agenten kollidieren; ein Lease, zwei begründete Absagen
 python demo/run_story.py --beat 2   # der Gewinner läuft in eine Sackgasse und hält das fest
 python demo/run_story.py --beat 3   # eine neue Sitzung findet diesen Fehlschlag und wählt einen anderen Weg
 python demo/run_story.py --beat 4   # ein Halter verstummt; der Lease läuft ab und wird übernommen
 ```
 
-Vollständige Anleitung samt dem, was während jedes Schlags auf dem Bildschirm passiert:
-[`demo/README.md`](demo/README.md). Screenshots des Laufs gegen einen CockroachDB-Cloud-
-Cluster: [`docs/screenshots/`](docs/screenshots/).
+Einzelheiten: [`demo/README.md`](demo/README.md). Screenshots der Hackathon-Fassung der
+Web-App gegen einen CockroachDB-Cloud-Cluster: [`docs/screenshots/`](docs/screenshots/).
 
 Die Abnahmezahl für die Koordinationsaussage ist gemessen, nicht behauptet:
 `python demo/run_story.py --measure --rounds 10` lässt drei Agenten zehnmal um dieselbe
@@ -393,23 +389,10 @@ dass jede Absage den tatsächlichen Gewinner nennt. Zehn von zehn Runden bestand
 Cloud-Cluster; drei verschiedene Laufzeiten gewannen. Methode, Zahlen und das, was *nicht*
 aufging, stehen in [`docs/EVIDENCE-demo.md`](docs/EVIDENCE-demo.md).
 
-Zwei Dinge, die man vor einer Aufnahme oder Bewertung wissen sollte:
-
-* Die App **fällt auf gekennzeichnete Mock-Daten zurück**, sobald sie keinen Cluster
-  erreicht, statt abzustürzen. Vorher `curl http://127.0.0.1:8000/api/health` auf
-  `"mode":"live"` prüfen; die Seite zeigt im Mock-Modus außerdem ein Banner.
-* `ROSHAMBO_EMBEDDING_PROVIDER=placeholder` wählt den Offline-Embedder, der nach
-  **lexikalischer Überschneidung** rangiert (Worttoken und Zeichen-Trigramme). Er ist der
-  einzige Offline-Embedder mit brauchbarem Retrieval-Signal, aber kein semantisches Modell
-  — siehe [Bekannte Einschränkungen](#bekannte-einschränkungen).
-
-Dieselbe Anwendung läuft auch als AWS-Lambda-Funktion hinter einer Function URL — ihrem
-vorgesehenen Host — über einen einzigen Adapter, `demo.lambda_entry.handler`, ohne zweiten
-Codepfad. Genau so ist die oben in diesem README verlinkte öffentliche Demo deployt
-(siehe [Stand](#stand) und [`demo/README.md`](demo/README.md#deployed)); genau deshalb
-pollt das Frontend auch, statt einen WebSocket zu öffnen: eine Function URL kann das
-nicht. Dass der Handler Function-URL-förmige Events beantwortet, samt Binärdateien und
-Query-Strings, ist zusätzlich in `tests/test_demo_lambda_entry.py` verifiziert.
+`ROSHAMBO_EMBEDDING_PROVIDER=placeholder` wählt den Offline-Embedder, der nach
+**lexikalischer Überschneidung** rangiert (Worttoken und Zeichen-Trigramme). Er ist der
+einzige Offline-Embedder mit brauchbarem Retrieval-Signal, aber kein semantisches Modell
+— siehe [Bekannte Einschränkungen](#bekannte-einschränkungen).
 
 ### Ein Werkzeug, zwei Situationen
 
@@ -490,9 +473,9 @@ hat:
 | AWS-Dienst | Wie Roshambo ihn nutzt | Wo in diesem Repository |
 |---|---|---|
 | **Amazon Bedrock** | Titan Text Embeddings V2 (1024-dimensional) ist der Codepfad zum Embedden jedes Trails und jedes Facts, bevor es nach CockroachDB geschrieben wird; ein Offline-Embedder, der explizit nicht-semantisch ist, springt ein, wenn Bedrock nicht erreichbar ist (keine Zugangsdaten, oder, wie aktuell der Fall, kein nutzbares On-Demand-Kontingent — siehe [`docs/EVIDENCE-bedrock.md`](docs/EVIDENCE-bedrock.md)), damit der Rest des Systems trotzdem läuft | `src/roshambo/embeddings.py` |
-| **AWS Lambda** | `roshambo-worker`: ein autonomer Handler, der eine Ressource beansprucht, das Gedächtnis prüft, eine Arbeitseinheit erledigt und zurückschreibt, was passiert ist — die Hälfte des Briefings zu „Agenten entstehen autonom und schreiben ständig" | `src/roshambo/aws/worker.py` |
+| **AWS Lambda** | `roshambo-worker`: ein autonomer Handler, der eine Ressource beansprucht, das Gedächtnis prüft, eine Arbeitseinheit erledigt und zurückschreibt, was passiert ist — die Hälfte des Briefings zu „Agenten entstehen autonom und schreiben ständig". Während des Hackathons lief auch die Demo-Webanwendung hinter einer Lambda Function URL; sie ist jetzt ein statisches Archiv (siehe [Stand](#stand)) | `src/roshambo/aws/worker.py`, `demo/` |
 | **Amazon S3** | Große Trail-/Fact-Payloads werden per `s3://`-Referenz (`artifact_uri`) gespeichert statt inline in CockroachDB-Zeilen | `src/roshambo/aws/s3.py` |
-| **Amazon ECS Fargate** *(optional)* | Geplantes Hosting für die Demo-Webanwendung | `demo/` (siehe [Stand](#stand)) |
+| **Amazon ECS Fargate** *(optional)* | War als alternatives Hosting für die Demo-Webanwendung erwogen; nicht gebaut | `demo/` (siehe [Stand](#stand)) |
 
 ## Sicherheit: kein freies SQL, mit Absicht
 

@@ -4,7 +4,7 @@
 
 Last-checked: 2026-08-02
 Verification: 176 passed, 51 skipped (227 total pytest tests verified)
-Live demo URL (retired to static archive after hackathon): https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/ (check /api/health for "mode":"archived-static-demo" after deployment)
+Web app: static archive with example data, run locally with `python demo/serve.py --dev` (`/api/health` reports "mode":"archived-static-demo"). The former public address is no longer maintained.
 
 ## Overview
 
@@ -49,12 +49,8 @@ pytest
 # Start MCP Server
 roshambo-mcp
 
-# Run the demo web app (no hard-coded port; ROSHAMBO_DEMO_PORT / PORT override)
+# Run the archived static web app locally (no cluster needed; ROSHAMBO_DEMO_PORT / PORT override)
 python demo/serve.py --dev
-
-# Same app deployed as a public AWS Lambda Function URL (handler = demo.lambda_entry.handler)
-#   https://xo7te46ion5mhwi6mhua6va7im0cotkk.lambda-url.eu-central-1.on.aws/
-#   redeploy: python infra/deploy_demo_lambda.py package && ... deploy && ... enable-url
 
 # Play the four-beat demo scenario against a live cluster, one beat at a time
 python demo/run_story.py --beat 1
@@ -104,10 +100,10 @@ Measured runs, not claims. Each file records what was executed and what was not:
   correct. The semantic-recall test itself (`test_recall_with_the_real_embedder`) has
   never completed: every attempt is throttled by an on-demand quota that reads 0 in
   every region checked. Not a credentials problem.
-- `docs/screenshots/`: screenshots of the demo app live against the cloud cluster.
+- `docs/screenshots/`: historical screenshots of the hackathon web app against the cloud cluster.
 
-Deployed and invoked for real: the demo web app, as a public AWS Lambda Function URL
-(see "Live demo" above and `demo/README.md`). Not yet exercised: the `roshambo-worker`
+During the hackathon the demo web app was deployed and invoked for real as an AWS Lambda
+Function URL; it is a static archive now. Not yet exercised: the `roshambo-worker`
 Lambda function itself (packaged, IAM role scripted, never deployed), S3 artifacts,
 `decide` from the CLI, and -- despite the one
 successful Bedrock call above -- semantic recall end to end (see `docs/EVIDENCE-bedrock.md`).
